@@ -12,7 +12,7 @@ We don't think the fix is "go take a C course on Coursera". **People learn by bu
 - **Claude** reads the repo, generates the material, grades open answers.
 - **Our MCP server** provides the interactive widgets (graph, quiz, tour, cards, diff digest), the learning method (MCP prompts + strict tool schemas), the learner memory (mastery, spaced repetition), deterministic checks, and a static dependency graph.
 - **Claude Code** (while building) records the "why" via `vu_capture_rationale`.
-- **The website** is secondary: sign-up, connect repo, progress dashboard. It must never become the place where AI generation happens.
+- **The website** replays what Claude created: every card is saved with a permanent URL ("Open on web"), and reviews, progress and the full map work there without AI (open answers use rubric self-check). It must never become the place where AI generation happens.
 - Every tool must return a usable text fallback for hosts without MCP Apps.
 Architecture, tool surface and spec details: [`docs/research/02-mcp-apps-first.md`](docs/research/02-mcp-apps-first.md).
 
@@ -38,6 +38,7 @@ Generic quiz generators (e.g. Thea for course notes) treat input as linear text.
 - **Steer:** blast radius, write the prompt, small fixes by hand.
 
 MVP priority: architecture graph + heatmap → diff digest → decision cards → trace/predict → spot the bug → explain-it-back.
+Card system (every card, states, grading, sessions, data contracts, web sync): [`docs/design/03-card-system.md`](docs/design/03-card-system.md). Handoff prompt for the design AI: [`docs/design/04-design-prompt.md`](docs/design/04-design-prompt.md). Keep both in sync.
 Learning research, sources and the format catalogue: [`docs/research/01-how-to-learn-a-codebase.md`](docs/research/01-how-to-learn-a-codebase.md).
 
 ## Anti-goals
@@ -52,6 +53,6 @@ Early stage: research and vision only. Leaning toward a TypeScript MCP server us
 
 ## Working conventions
 - Product and docs language: English.
-- Put research and product thinking in `docs/`. Number research files (`docs/research/NN-topic.md`).
+- Put research and product thinking in `docs/`. Number files across `docs/research/` and `docs/design/` (`NN-topic.md`).
 - When adding a new output format, document it in the research doc's catalogue first: what it trains, its evidence basis, how it's generated from the repo, and which widget/tool renders it.
 - Tool naming: `vu_*`. Widget-only tools use `visibility: ["app"]`. Answer keys and UI data go in `structuredContent`; model-facing text goes in `content`.
