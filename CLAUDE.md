@@ -1,0 +1,46 @@
+# CLAUDE.md: Vibe Understand
+
+## Vision
+**Help vibe coders understand the codebase they built with AI, so they can manage the AI instead of being managed by it.**
+
+People now build real products (SaaS, internal tools, enterprise software) with AI agents and barely write code themselves. The risk: they can't explain the technical choices the AI made, can't judge the AI's output, and can't steer it when things go wrong. This is **comprehension debt**.
+
+We don't think the fix is "go take a C course on Coursera". **People learn by building.** Vibe Understand connects to the user's own repository and turns it into learning material (maps, quizzes, exercises, evaluations) so they understand their project *while* they build it.
+
+## Who it's for
+- Founders and makers who ship with AI coding agents and have little or no traditional engineering training.
+- Their goal is to explain, judge and direct, not to write code: explain the architecture to an investor, client or future CTO hire; spot when the AI is wrong; give better instructions.
+
+## What makes us different (do not lose this)
+Generic quiz generators (e.g. Thea for course notes) treat input as linear text. **A codebase is a graph that changes every day, and its most important knowledge, the *why*, isn't in the code.** Our outputs must:
+1. **Use the user's real code.** Every question points to real files, functions and commits. No generic CS trivia.
+2. **Recover the "why"** from AI transcripts, prompts, commits, PRs and docs. AI-only explanations miss rationale (LACY study: 57% vs 83% with rationale).
+3. **Train reading, judging and steering, not writing.** Target the architecture/flow/purpose level, not syntax.
+4. **Be active.** Predict before reveal, explain it back, find the bug. No passive summaries as the end product.
+5. **Follow the diff.** After each AI session, a short quiz on what just changed.
+6. **Measure understanding per module** (a "comprehension coverage" map) and use spaced repetition on weak spots.
+
+## Output ladder (product backbone)
+`MAP → FLOW → WHY → JUDGE → STEER`
+- **Map:** interactive architecture graph, place-it-on-the-map, guided tours, domain glossary.
+- **Flow:** trace the request (file-level Parsons), predict the behavior, data lifecycle.
+- **Why:** decision cards (auto-ADRs), "Why not X?", explain-it-back (LLM-graded).
+- **Judge:** spot the injected bug, review this diff, which AI answer is better, security/cost smell test.
+- **Steer:** blast radius, write the prompt, small fixes by hand.
+
+MVP priority: architecture graph + heatmap → diff digest → decision cards → trace/predict → spot the bug → explain-it-back.
+Full research, sources and rationale: [`docs/research/01-how-to-learn-a-codebase.md`](docs/research/01-how-to-learn-a-codebase.md).
+
+## Anti-goals
+- Line-level fill-in-the-blank or syntax quizzes as a primary format.
+- Generic programming courses disconnected from the user's repo.
+- Passive wikis or summaries with no retrieval practice (that's DeepWiki, not us).
+- Presenting guessed rationale as fact. If the "why" is inferred, label it as a hypothesis.
+
+## Repository status
+Early stage: research and vision only. No stack has been chosen yet. Update this file when the stack, structure and commands exist (build, test, run).
+
+## Working conventions
+- Product and docs language: English.
+- Put research and product thinking in `docs/`. Number research files (`docs/research/NN-topic.md`).
+- When adding a new output format, document it in the research doc's catalogue first: what it trains, its evidence basis, and how it's generated from the repo.
