@@ -32,36 +32,39 @@ The user is smart and motivated but **not a trained engineer**. They should feel
 - **Challenge first, explanation after.** Feedback is the most important moment. Design it with as much care as the question.
 - **Every answer teaches.** After submitting, the user always sees *why* the right answer is right, *why their choice was wrong*, and *where in their code* that is true.
 - **Honest about uncertainty.** Content inferred by the AI (not recorded from a real decision) must look clearly different: dashed outline, "Hypothesis" label.
+- **Overview first, zoom for detail.** Never show deep detail before the level above is understood. One level at a time, short text next to the picture, never a wall of text.
 - **Calm motivation.** Light progress cues (progress dots, mastery labels, a small streak). No confetti storms, no coins, no cartoon mascots.
 - **Accessible.** WCAG AA contrast in both themes, full keyboard operation (including drag interactions, which need a keyboard alternative), visible focus rings, color never the only signal (pair with icon/text), `prefers-reduced-motion` respected.
 
-## 4. Design system to deliver
+## 4. Design system
 
-### Tokens (CSS custom properties)
-- Neutrals (bg, surface, surface-raised, border, text, text-muted)
-- Accent
-- Semantic: correct, incorrect, partial, warning, info
-- **Level colors (5):** MAP, FLOW, WHY, JUDGE, STEER. They must be distinct, work in both themes, and each pair with an icon.
-- **Heatmap scale (5 steps)** for comprehension: New → Seen → Shaky → Solid → Mastered. It must read as a progression and be color-blind safe.
-- Code syntax palette (light + dark)
-- Spacing scale, radius scale, type scale (UI + mono), elevation, motion durations/easings
+**The visual design system (colors, typography, spacing, radius, motion, icon style) is provided separately below this prompt. Use it.** This prompt defines *what* exists and *how it behaves*. The design system defines *how it looks*.
 
-### Shared atoms (design each with all states)
+Functional requirements the design system must cover:
+- **5 level identities:** MAP · FLOW · WHY · JUDGE · STEER (distinct, each with an icon)
+- **Understanding states**, used on Atlas nodes and module chips, readable as a progression and color-blind safe: `fog` (not explored) · `seen` · `checked` · `shaky`. Mastery labels: New · Seen · Shaky · Solid · Mastered.
+- **Result states:** correct, incorrect, partial, confident error, waiting for Claude
+- **"Changed by AI since your last visit"** marker (a glow/pulse)
+- **Inferred vs recorded "why"** must be visually different (inferred = hypothesis)
+- Light + dark, syntax highlighting in both
+
+### Shared atoms (behavior; apply the design system to them)
 1. **Level badge**: MAP · FLOW · WHY · JUDGE · STEER (icon + label)
 2. **Module chip**: module name, tinted by comprehension
 3. **Code ref chip**: `src/app/api/bookings/route.ts:42–58`. Collapsed and expanded (shows the snippet inline)
-4. **Code block**: syntax highlight, line numbers, highlighted lines, clickable-line mode (hover, selected, correct, wrong), collapsible when >15 lines, horizontal scroll
+4. **Code block**: syntax highlight, line numbers, highlighted lines, clickable-line mode (hover, selected, correct, wrong), collapsible when >15 lines, horizontal scroll. **Annotated variant** (Atlas Z4): plain-language margin notes attached to line ranges
 5. **Diff block**: file header, +/- lines, line flagging mode
 6. **Concept tag** (small pill)
-7. **Source badge**: `Captured from build session` / `From commit a1b2c3` / `Added by you` / `Inferred · hypothesis` (inferred is visually distinct)
+7. **Source badge**: `Captured from build session` / `From commit a1b2c3` / `Added by you` / `Inferred · hypothesis`
 8. **Confidence picker**: segmented: `Sure` · `Think so` · `Guessing`
-9. **Feedback panel**: variants: correct / incorrect / partially correct (with score) / **confident error** ("You were sure, and that's the best moment to learn: here's what's actually going on") / grading in progress (waiting for Claude) / graded by Claude (rubric checklist)
+9. **Feedback panel**: correct / incorrect / partially correct (with score) / **confident error** ("You were sure, and that's the best moment to learn") / waiting for Claude / graded by Claude (rubric checklist)
 10. **Mastery indicator**: 5-step label + mini bar/ring
-11. **Progress strip**: "3 of 8" + dots colored by result (unanswered, correct, wrong, partial, skipped)
-12. **Action bar**: secondary "Ask Claude to go deeper", secondary "Open on web", primary "Next →"
-13. **Streaming skeleton**: what a card looks like while Claude is still writing it (the card's header appears first, body shimmers). Must look intentional and alive.
-14. **Stale banner**: "Your code changed since this card was made" + "Regenerate in Claude"
-15. **Buttons, inputs, text area with word counter, segmented control, tooltip, toast**
+11. **Progress strip**: "3 of 8" + dots colored by result
+12. **Action bar**: "Ask Claude to go deeper", "Open on web", primary "Next →"
+13. **Streaming skeleton**: a card or Atlas node while Claude is still writing it. It must look intentional and alive
+14. **Stale banner**: "Your code changed since this was made" + "Regenerate in Claude"
+15. **Breadcrumb** (Atlas): `Story › Diner books a table › createBooking › checkAvailability`
+16. **Buttons, inputs, text area with word counter, segmented control, tooltip, toast**
 
 ## 5. Card anatomy (common to all cards)
 
@@ -102,6 +105,53 @@ Edges: web→api_bookings (calls), dash→api_bookings (calls), api_bookings→d
 
 For each card, design: the **ready** state, the **answering** state, **every feedback state**, **streaming**, and **reviewed**. Inline at 680px and mobile at 380px, light and dark.
 
+### ★ THE ATLAS: the core surface (design this first, with the most care)
+
+**Why it exists.** Our users told us what failed: asking Claude about their repo gave walls of text, they went into syntax too early, and after hours they still had no clear picture. What worked was drawing the codebase **as a simple tree from the top**, then opening a "new notebook page" for each function to see what *it* calls, going deeper only when the level above was clear. The Atlas is that notebook, generated automatically. Research backs it: overview first, then zoom, details on demand. Text sits **next to** the picture, not in a separate wall.
+
+**Zoom levels (each one is a "page"):**
+| Zoom | Name | Shows | Tablebook example |
+|---|---|---|---|
+| Z0 | The Story | The app in one sentence + 3–6 big blocks, explained "like to a kid" | "Tablebook is a waiting list in the cloud…" Blocks: Website · Brain (server) · Memory (database) · Helpers (Stripe, Resend) |
+| Z1 | The System | Main parts and how they connect | the 9 modules in section 6 |
+| Z2 | The Flows | User actions / events as entry points | Diner books a table · Diner pays deposit · Owner cancels · Reminder 24h before |
+| Z3 | The Call Tree | One flow: function → what it calls (ordered, with conditions) → zoom into any child | `createBooking` → 1 `checkAvailability` → 2 `createDepositIntent` (only if deposit required) → 3 `saveBooking` → 4 `sendConfirmation` |
+| Z4 | The Code | One function's real code with plain-language **margin notes** per line range | `if (!session) return 401` ← "Stops anyone who isn't logged in" |
+
+**Node (the most important atom of the product).** Shows: human title ("Check the table is free") + real name as a small code label (`checkAvailability`) + one-liner (≤12 words) + kind icon (user action, function, data read/write, external service, background job, event) + call order number + condition label + understanding state (`fog` / `seen` / `checked` / `shaky`) + "changed by AI" glow + "used in 5 places" badge for shared helpers (linked, not duplicated). Async edges ("happens later, when Stripe calls back") are dashed and labeled.
+
+**Selected node → explanation panel** next to the tree (right side on desktop, bottom sheet on mobile), with layered depth:
+1. **In simple words** (≤50 words), open by default
+2. **How it works** (≤80 words), one click
+3. **Why it's like this**, with source badge
+4. **Show me the code** → zooms to Z4
+Plus actions: "Zoom in", "Quiz me on this", "Ask Claude".
+
+**Navigation.**
+- Click → zoom into a node. Its children become the page, and the parent stays as a faint context strip at the top.
+- Max 1–2 levels of children visible per page. **Breadcrumb** always visible.
+- Back/forward, and a corner **mini-map** of the whole Atlas showing where you are and the fog of war.
+- Keyboard: arrows, Enter = zoom in, Esc = zoom out. Zoom transitions should feel spatial (you go *into* the node), and respect reduced motion.
+
+**Learning inside the Atlas (no separate quiz mode needed):**
+- **Predict before you zoom:** before revealing a function's children: "What do you think `createBooking` needs to do? Pick 3 of 6." Then the real children animate in, and the user's correct picks are marked.
+- **Checkpoint on zoom out:** leaving a subtree shows one quick question card (any test card type below) in a small overlay. Passing turns its nodes from `seen` to `checked`.
+- **Explain this level:** at Z0/Z1/Z2 milestones, an Explain It Back card.
+- **Fog of war:** unexplored nodes are fogged, and the map lights up as you understand. Nodes due for review look like they are "fading".
+- **Changed since your last visit:** glowing nodes + a banner "The AI changed 3 things here. See what changed →" (opens the Diff Digest).
+
+**Design deliverables for the Atlas:**
+- Each zoom level Z0–Z4 with Tablebook data
+- Node in all states
+- Explanation panel at all 3 depths
+- Predict-before-zoom interaction
+- Checkpoint overlay
+- Fog-of-war progression (start → half explored → mostly checked)
+- Mini-map, breadcrumb, shared-helper link, async edge
+- Inline (680px), fullscreen, mobile (380px), web page
+- The zoom transition (describe the motion)
+- Not-yet-written node on the web ("Explain this in Claude")
+
 ### Hub & summary
 
 **H1. Project Overview ("Your codebase at a glance")**: entry point of every session.
@@ -112,7 +162,7 @@ Content: score 6/8, time 7 min, mastery changes per concept ("Stripe webhook ide
 
 ### Learn cards (show and explain)
 
-**L1. Architecture Map**: the signature visual.
+**L1. Architecture Map**: the Atlas Z1 view used *inside other cards* (Place on the Map, Connect the Map, Blast Radius, Diff Digest mini-maps) and as a compact inline preview.
 - Inline preview (~680×420) + **fullscreen** explorer.
 - Nodes by kind (ui, api, service, db, external, job): distinct shapes or icons. Edges labeled by relation (calls, reads, writes).
 - **Heatmap overlay toggle**: node fill shows comprehension.
@@ -199,6 +249,14 @@ interface MatchUp extends CardBase { type: "match_up"; pairs: { left: string; ri
 // grading result for open cards (from Claude)
 interface OpenGrade { scores: { rubric_id: string; covered: boolean; note?: string }[]; level: "listed_steps"|"connected_ideas"; improved_answer: string; summary: string }
 
+// atlas
+type Zoom = 0|1|2|3|4;
+type Understanding = "fog"|"seen"|"checked"|"shaky";
+interface AtlasEdge { to: string; relation: "calls"|"awaits"|"triggers_later"|"reads"|"writes"|"renders"; order?: number; condition?: string }
+interface AtlasNode { id: string; zoom: Zoom; kind: "story"|"system_part"|"flow"|"function"|"data"|"external"|"job"|"event"; title: string; code_name?: string; one_liner: string; simple?: string; technical?: string; why?: { text: string; source: Source }; ref?: CodeRef; children: AtlasEdge[]; shared_count?: number; understanding: Understanding; changed_since_visit?: boolean; checkpoint_card_id?: string; predict?: { prompt: string; candidates: { label: string; is_child: boolean; rationale: string }[] } }
+interface AtlasView { project: string; focus_node_id: string; breadcrumb: { id: string; title: string }[]; nodes: AtlasNode[]; minimap: { id: string; parent?: string; understanding: Understanding }[] }
+interface AnnotatedCode { node_id: string; snippet: CodeSnippet; notes: { start_line: number; end_line: number; text: string; kind?: "guard"|"data"|"call"|"error"|"side_effect" }[] }
+
 // learn & hub cards
 interface ProjectOverview { type: "project_overview"; name: string; purpose: string; stack: string[]; map: MapData; comprehension: number; modules: { id: string; label: string; mastery: Mastery; comprehension: number }[]; reviews_due: number; files_changed: number }
 interface TourStop { type: "tour_stop"; tour_title: string; index: number; total: number; node_id: string; map: MapData; title: string; snippet: CodeSnippet; explanation: string; why?: { text: string; source: Source }; check: PickOne }
@@ -210,10 +268,11 @@ interface SessionResults { type: "session_results"; score: number; total: number
 
 ## 9. What to deliver back
 
-1. **Design system:** the token sheet (CSS variables for light + dark) and the atom gallery with all states.
-2. **Every card above**, in every state listed, at 680px and 380px, light and dark. H1/H2/L1/T7 also in web layout. L1 in fullscreen. L2 in PiP.
-3. **Implementation-ready code:** React + TypeScript components (one per card + shared atoms), styled with **plain CSS / CSS Modules using the tokens**. No Tailwind CDN, no external fonts, no external icon libraries (inline SVG). Props must match the contracts in section 8. Include a **gallery page** that renders every card in every state with the Tablebook sample data (export the sample data as JSON fixtures).
-4. **Interaction specs:** for drag (T2, T5, T6), click-line (T4, T10), map (L1, T5–T7) and transitions, describe the behavior, keyboard alternatives, and motion timings.
-5. **A short rationale** for key decisions (level colors, heatmap scale, how feedback is made encouraging, how "inferred" is distinguished).
+1. **The Atlas** (all deliverables listed in its section), using the provided design system.
+2. **Atom gallery** with all states, using the provided design system.
+3. **Every card above**, in every state listed, at 680px and 380px, light and dark. H1/H2/L1/T7 also in web layout. L1 in fullscreen. L2 in PiP.
+4. **Implementation-ready code:** React + TypeScript components (one per card + shared atoms), styled with **plain CSS / CSS Modules using the provided design system's tokens as CSS variables**. No Tailwind CDN, no external fonts, no external icon libraries (inline SVG). Props must match the contracts in section 8. Include a **gallery page** that renders every card in every state with the Tablebook sample data (export the sample data as JSON fixtures).
+5. **Interaction specs:** for the Atlas (zoom, predict, checkpoint), drag (T2, T5, T6), click-line (T4, T10), map (T5–T7) and transitions, describe the behavior, keyboard alternatives, and motion timings.
+6. **A short rationale** for key decisions (how the Atlas stays simple at every level, how feedback is made encouraging, how "inferred" is distinguished).
 
-Quality bar: this should feel like a well-crafted product from a top design team, as clear as Linear, as calm as Notion, as engaging as Brilliant. Every card should be obvious to use within 2 seconds without instructions.
+Quality bar: every screen should be obvious to use within 2 seconds without instructions. At every zoom level the user should feel "I get this", never "this is too much". When in doubt, show less and let them zoom.

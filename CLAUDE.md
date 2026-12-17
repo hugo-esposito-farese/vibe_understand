@@ -29,7 +29,10 @@ Generic quiz generators (e.g. Thea for course notes) treat input as linear text.
 5. **Follow the diff.** After each AI session, a short quiz on what just changed.
 6. **Measure understanding per module** (a "comprehension coverage" map) and use spaced repetition on weak spots.
 
-## Output ladder (product backbone)
+## The Atlas (core surface)
+A zoomable, top-down tree of the codebase: **Z0 Story → Z1 System → Z2 Flows (user actions) → Z3 Call tree → Z4 Annotated code**. Overview first, zoom for detail, short explanations *next to* each node (never walls of text). It comes from the founder's own experience: chat answers about the repo failed, and hand-drawn call trees, page by page, worked. It's backed by elaboration theory, Shneiderman's mantra and Mayer's contiguity principle. Learning is built into the exploration: predict before you zoom, checkpoint on zoom out, fog of war = progress. Call edges come from static analysis; Claude writes the words. Spec: [`docs/design/05-the-atlas.md`](docs/design/05-the-atlas.md).
+
+## Output ladder (cards attached to Atlas nodes)
 `MAP → FLOW → WHY → JUDGE → STEER`
 - **Map:** interactive architecture graph, place-it-on-the-map, guided tours, domain glossary.
 - **Flow:** trace the request (file-level Parsons), predict the behavior, data lifecycle.
@@ -37,7 +40,7 @@ Generic quiz generators (e.g. Thea for course notes) treat input as linear text.
 - **Judge:** spot the injected bug, review this diff, which AI answer is better, security/cost smell test.
 - **Steer:** blast radius, write the prompt, small fixes by hand.
 
-MVP priority: architecture graph + heatmap → diff digest → decision cards → trace/predict → spot the bug → explain-it-back.
+MVP priority: **Atlas (Z0–Z3) with predict + checkpoints** → diff digest → decision cards → trace/predict → spot the bug → explain-it-back.
 Card system (every card, states, grading, sessions, data contracts, web sync): [`docs/design/03-card-system.md`](docs/design/03-card-system.md). Handoff prompt for the design AI: [`docs/design/04-design-prompt.md`](docs/design/04-design-prompt.md). Keep both in sync.
 Learning research, sources and the format catalogue: [`docs/research/01-how-to-learn-a-codebase.md`](docs/research/01-how-to-learn-a-codebase.md).
 
@@ -45,6 +48,7 @@ Learning research, sources and the format catalogue: [`docs/research/01-how-to-l
 - Line-level fill-in-the-blank or syntax quizzes as a primary format.
 - Generic programming courses disconnected from the user's repo.
 - Passive wikis or summaries with no retrieval practice (that's DeepWiki, not us).
+- Walls of text, or detail before overview. If the product feels like reading Claude's chat answers, it has failed.
 - Server-side LLM calls or usage-based AI credits.
 - Presenting guessed rationale as fact. If the "why" is inferred, label it as a hypothesis.
 

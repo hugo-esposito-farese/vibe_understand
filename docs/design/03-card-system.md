@@ -3,6 +3,8 @@
 > Source of truth for every card: what it is for, what data it takes, how it behaves, how it's graded, and how it moves between Claude (MCP Apps) and the website.
 > Builds on [`01-how-to-learn-a-codebase.md`](../research/01-how-to-learn-a-codebase.md) (what to teach) and [`02-mcp-apps-first.md`](../research/02-mcp-apps-first.md) (where it runs).
 > The handoff prompt for the design AI is [`04-design-prompt.md`](04-design-prompt.md).
+>
+> **Update: the [Atlas](05-the-atlas.md) is the core surface.** It's a zoomable, top-down tree of the codebase (Story → System → Flows → Call tree → Annotated code). The cards below are **attached to Atlas nodes**: checkpoints, predictions, deeper tests. They are not a separate quiz product. Read doc 05 first.
 
 ---
 
@@ -117,6 +119,7 @@ Two families: **Learn cards** (show and explain, little or no grading) and **Tes
 ### 3.2 Learn cards
 
 #### L1. Architecture Map (explore mode)
+> Superseded as the main surface by **the Atlas** ([05](05-the-atlas.md)). The Atlas's Z1 "System" level *is* this map. What follows still describes the Z1 view and the map used inside T5–T7.
 - **Level:** MAP. **Display:** inline preview + fullscreen.
 - **Purpose:** a spatial mental model. Which boxes exist, how they connect, where data flows.
 - **Content:** nodes = modules (type: `ui`, `api`, `service`, `db`, `external`, `job`, `config`), edges = relations (`calls`, `reads`, `writes`, `subscribes`, `renders`), each node with a one-line purpose + key files + comprehension color. Edges come from **static analysis** (exact). Purposes and grouping come from Claude.
@@ -244,7 +247,8 @@ Claude assembles sessions following our method (MCP prompts). The server returns
 
 | Session type | Length | Recipe |
 |---|---|---|
-| **First Look** (new project) | 12–15 min, ~10 cards | H1 → L1 explore → T5 → L2 tour (4 stops) → T2 → L3 ×2 → T8 → T9 → H2 |
+| **Explore** (default) | open-ended | Atlas: Z0 story → pick a flow → zoom level by level. Predict before zoom, checkpoint on zoom out, Explain-this-level at milestones |
+| **First Look** (new project) | 12–15 min | Atlas Z0 → Z1 → Z2 with 1 flow taken down to Z3 (predict + checkpoints) → L3 ×2 → T8 → T9 → H2 |
 | **Daily Digest** | 3–5 min | L5 → 3 test cards on the changes (≥1 JUDGE) → H2 mini |
 | **Deep Dive** (one module) | 8–10 min | L1 focus → L4 ×1–2 → T1 → T3 → T4 → L3 → T9 → H2 |
 | **Review** (spaced) | 3–6 min | due concepts, **different card type than last time**, interleaved across modules → H2 |
@@ -252,7 +256,8 @@ Claude assembles sessions following our method (MCP prompts). The server returns
 | **Before You Prompt** (steer) | 4–6 min | T7 blast radius → T12 write the prompt → "Use this prompt now" |
 
 Composition rules:
-1. **Start with a question** (challenge first), unless it's First Look.
+0. **Overview before detail** (elaboration theory). Never show Z3/Z4 content about an area whose Z1/Z2 the user hasn't seen. Questions about an area come after it has been explored on the Atlas.
+1. **Start with a question** (challenge first), unless it's Explore or First Look.
 2. **Interleave** modules and levels. Never 3 cards of the same type in a row.
 3. **Climb the ladder** within a session: MAP/FLOW → WHY → JUDGE/STEER.
 4. Each session has **≥1 open card** (T9 or T12) when the session is longer than 5 min.
