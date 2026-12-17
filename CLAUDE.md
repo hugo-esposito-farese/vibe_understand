@@ -7,6 +7,15 @@ People now build real products (SaaS, internal tools, enterprise software) with 
 
 We don't think the fix is "go take a C course on Coursera". **People learn by building.** Vibe Understand connects to the user's own repository and turns it into learning material (maps, quizzes, exercises, evaluations) so they understand their project *while* they build it.
 
+## Core product decision: MCP Apps first
+**Vibe Understand runs inside the user's own Claude, through MCP Apps.** The user's Claude subscription generates all content (questions, explanations, decision cards). **Our server never calls an LLM.** No credits, no paying twice for AI.
+- **Claude** reads the repo, generates the material, grades open answers.
+- **Our MCP server** provides the interactive widgets (graph, quiz, tour, cards, diff digest), the learning method (MCP prompts + strict tool schemas), the learner memory (mastery, spaced repetition), deterministic checks, and a static dependency graph.
+- **Claude Code** (while building) records the "why" via `vu_capture_rationale`.
+- **The website** is secondary: sign-up, connect repo, progress dashboard. It must never become the place where AI generation happens.
+- Every tool must return a usable text fallback for hosts without MCP Apps.
+Architecture, tool surface and spec details: [`docs/research/02-mcp-apps-first.md`](docs/research/02-mcp-apps-first.md).
+
 ## Who it's for
 - Founders and makers who ship with AI coding agents and have little or no traditional engineering training.
 - Their goal is to explain, judge and direct, not to write code: explain the architecture to an investor, client or future CTO hire; spot when the AI is wrong; give better instructions.
@@ -29,18 +38,20 @@ Generic quiz generators (e.g. Thea for course notes) treat input as linear text.
 - **Steer:** blast radius, write the prompt, small fixes by hand.
 
 MVP priority: architecture graph + heatmap → diff digest → decision cards → trace/predict → spot the bug → explain-it-back.
-Full research, sources and rationale: [`docs/research/01-how-to-learn-a-codebase.md`](docs/research/01-how-to-learn-a-codebase.md).
+Learning research, sources and the format catalogue: [`docs/research/01-how-to-learn-a-codebase.md`](docs/research/01-how-to-learn-a-codebase.md).
 
 ## Anti-goals
 - Line-level fill-in-the-blank or syntax quizzes as a primary format.
 - Generic programming courses disconnected from the user's repo.
 - Passive wikis or summaries with no retrieval practice (that's DeepWiki, not us).
+- Server-side LLM calls or usage-based AI credits.
 - Presenting guessed rationale as fact. If the "why" is inferred, label it as a hypothesis.
 
 ## Repository status
-Early stage: research and vision only. No stack has been chosen yet. Update this file when the stack, structure and commands exist (build, test, run).
+Early stage: research and vision only. Leaning toward a TypeScript MCP server using `@modelcontextprotocol/ext-apps`, but nothing is built yet. Update this file when the stack, structure and commands exist (build, test, run).
 
 ## Working conventions
 - Product and docs language: English.
 - Put research and product thinking in `docs/`. Number research files (`docs/research/NN-topic.md`).
-- When adding a new output format, document it in the research doc's catalogue first: what it trains, its evidence basis, and how it's generated from the repo.
+- When adding a new output format, document it in the research doc's catalogue first: what it trains, its evidence basis, how it's generated from the repo, and which widget/tool renders it.
+- Tool naming: `vu_*`. Widget-only tools use `visibility: ["app"]`. Answer keys and UI data go in `structuredContent`; model-facing text goes in `content`.
