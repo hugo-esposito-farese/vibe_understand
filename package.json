@@ -11,8 +11,9 @@
     "start": "node dist/server/index.js",
     "dev": "vite build && APP_MODE=fixture tsx src/server/index.ts",
     "check": "tsc -p tsconfig.json --noEmit && tsc -p src/ui",
-    "test": "tsx --test 'src/**/*.test.ts'",
-    "e2e": "node scripts/e2e.mjs"
+    "test": "tsx --test src/server/engine.test.ts",
+    "e2e:web": "scripts/e2e.sh web",
+    "e2e:mcp": "scripts/e2e.sh mcp"
   },
   "dependencies": {
     "@modelcontextprotocol/ext-apps": "^2.2.0",

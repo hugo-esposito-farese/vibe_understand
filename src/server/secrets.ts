@@ -6,7 +6,7 @@ const SECRET_PATH = [
   /(^|\/)\.netrc$/i,
   /(^|\/)id_(rsa|dsa|ecdsa|ed25519)(\.pub)?$/i,
   /\.(pem|key|p12|pfx|keystore|jks)$/i,
-  /(^|\/)(credentials|secrets?)(\.[a-z]+)?$/i,
+  /(^|\/)(credentials|secrets?)(\.(json|ya?ml|toml|ini|txt|env|cfg|conf|properties))?$/i,
   /(^|\/)\.aws\//i,
 ];
 const SECRET_TEXT = [

@@ -552,7 +552,7 @@ export class Engine {
       }
     } else {
       if (s?.format === 'short') givenText = s.text;
-      if (s && points < 1) mistake = ans.graderNote && points === 0 ? ans.graderNote : c.mistakes?.default;
+      if (s && points < 1) mistake = ans.graderNote ?? c.mistakes?.default; // le retour du correcteur remplace le texte générique
     }
     const fb: FeedbackPublic = {
       verdict, submission: s, givenText, expectedText,
@@ -565,7 +565,7 @@ export class Engine {
       fb.criteria = q.criteria!.map((cr) => ({ idea: cr.idea, met: met.has(cr.id) }));
       fb.metCount = met.size;
       fb.criteriaTotal = q.criteria!.length;
-      fb.graderNote = points > 0 ? ans.graderNote : undefined;
+      fb.graderNote = points === 1 ? ans.graderNote : undefined;
     }
     return fb;
   }
