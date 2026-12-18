@@ -233,5 +233,5 @@ export type AttemptView =
     };
 
 export type StartView =
-  | { screen: 'preparing'; prepId: string; scope: { kind: NodeKind; path: string }; status: 'pending' | 'not_ready'; reason?: string; ask: string }
+  | { screen: 'preparing'; prepId: string; scope: { kind: NodeKind; path: string }; status: 'pending' | 'not_ready'; reason?: string; ask: string; stale?: boolean }
   | AttemptView;

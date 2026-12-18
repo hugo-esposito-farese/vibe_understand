@@ -207,8 +207,11 @@ function preparing(v: StartView | null) {
   const askBtn = app
     ? `<button class="btn primary" data-act="ask" ${busy ? 'disabled' : ''}>Demander à Claude de le préparer</button>`
     : `<button class="btn" data-act="copy-ask">Copier la demande</button>`;
-  return `<div class="state"><span class="big">Quiz pas prêt</span>
-    <span>${app ? 'Ce quiz n’a pas encore été préparé. Claude le prépare dans cette conversation ; la carte se met à jour dès qu’il est publié.' : 'Ce quiz n’a pas encore été préparé. Demande-le à Claude avec le connecteur ; cette page se met à jour dès qu’il est publié.'}</span>
+  const lead = v.stale
+    ? 'Le code cité par le dernier quiz a changé depuis : il faut le mettre à jour pour cette partie.'
+    : 'Ce quiz n’a pas encore été préparé.';
+  return `<div class="state"><span class="big">${v.stale ? 'Quiz à mettre à jour' : 'Quiz pas prêt'}</span>
+    <span>${lead} ${app ? 'Claude le prépare dans cette conversation ; la carte se met à jour dès qu’il est publié.' : 'Demande-le à Claude avec le connecteur ; cette page se met à jour dès qu’il est publié.'}</span>
     <div class="ask">${esc(v.ask)}</div>${askBtn}<span class="hint"><span class="spinner"></span>En attente du quiz…</span></div>`;
 }
 

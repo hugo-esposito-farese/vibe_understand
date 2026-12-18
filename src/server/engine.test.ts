@@ -216,7 +216,7 @@ test('un résultat complet plus bas remplace le précédent ; 0 % reste distinct
   assert.deepEqual((await engine.tree(U, FIXTURE_REPO_ID)).rows[0].score, { status: 'current', value: 0 }, 'la révision ciblée ne touche pas l’arbre');
 });
 
-test('HEAD qui bouge : la tentative finit sur son commit et ne crédite pas le nouveau', async () => {
+test('HEAD qui bouge sans toucher les fichiers cités : quiz et score restent valables', async () => {
   const files = loadFixtureSource(FIXTURE_DIR).repos[0].snapshots[FIXTURE_SHA];
   const src = new MemorySource([{ repo: { repoId: 'm:1', owner: 'o', name: 'r', defaultBranch: 'main' }, users: [U], branch: 'main', head: 'c1', snapshots: { c1: files, c2: { ...files, 'NEW.md': 'x' } } }]);
   const engine = new Engine(src, new Store(), { testGrader: true });
@@ -226,13 +226,44 @@ test('HEAD qui bouge : la tentative finit sur son commit et ne crédite pas le n
   const v = asQ(await engine.prepState(U, prep.prepId));
   await engine.submit(U, v.attemptId, 'Q1', nextSid(), DEMO.Q1);
   src.repos[0].head = 'c2';
+  const resumed = await engine.start(U, 'm:1', 'root', '');
+  assert.equal((resumed as any).attemptId, v.attemptId, 'la tentative en cours est reprise après le push');
   const res = await play(engine, await engine.state(U, v.attemptId), DEMO);
   assert.equal(res.screen, 'result');
   const tree = await engine.tree(U, 'm:1');
   assert.equal(tree.commitSha, 'c2');
+  assert.deepEqual(tree.rows[0].score, { status: 'current', value: (res as any).score });
+  const again = asQ(await engine.start(U, 'm:1', 'root', ''));
+  assert.equal(again.screen, 'question', 'le même quiz se rejoue sans nouvelle génération');
+  assert.equal(engine.store.db.attempts[again.attemptId].scope.commitSha, 'c2', 'le score sera rangé à la révision courante');
+  const done = await play(engine, again, {});
+  assert.equal((done as any).score, 0);
+  assert.deepEqual((await engine.tree(U, 'm:1')).rows[0].score, { status: 'current', value: 0 });
+  const plan = await engine.planRepo(U, 'm:1');
+  assert.equal(plan.items.find((i) => i.kind === 'root')!.status, 'ready');
+  assert.ok((await engine.repoStatus(U, 'm:1')).ready.some((r) => r.kind === 'root'));
+  assert.ok(!engine.pendingPreps(U).some((p) => p.scope.kind === 'root' && p.scope.commitSha === 'c2'));
+});
+
+test('HEAD qui bouge sur un fichier cité : quiz périmé, ancien score distingué', async () => {
+  const files = loadFixtureSource(FIXTURE_DIR).repos[0].snapshots[FIXTURE_SHA];
+  const cited = rootQuizInput.evidence[0].path;
+  const src = new MemorySource([{ repo: { repoId: 'm:1', owner: 'o', name: 'r', defaultBranch: 'main' }, users: [U], branch: 'main', head: 'c1', snapshots: { c1: files, c2: { ...files, [cited]: files[cited] + '\n// changé\n' } } }]);
+  const engine = new Engine(src, new Store(), { testGrader: true });
+  const prep = (await engine.start(U, 'm:1', 'root', '')) as Extract<StartView, { screen: 'preparing' }>;
+  await engine.importQuiz(U, prep.prepId, rootQuizInput);
+  const v = asQ(await engine.prepState(U, prep.prepId));
+  await engine.submit(U, v.attemptId, 'Q1', nextSid(), DEMO.Q1);
+  src.repos[0].head = 'c2';
+  const res = await play(engine, await engine.state(U, v.attemptId), DEMO);
+  assert.equal(res.screen, 'result', 'la tentative commencée finit sur sa révision');
+  const tree = await engine.tree(U, 'm:1');
   assert.deepEqual(tree.rows[0].score, { status: 'previous_revision', value: (res as any).score });
-  const fresh = await engine.start(U, 'm:1', 'root', '');
-  assert.equal(fresh.screen, 'preparing', 'le nouveau commit demande son propre quiz');
+  const fresh = (await engine.start(U, 'm:1', 'root', '')) as Extract<StartView, { screen: 'preparing' }>;
+  assert.equal(fresh.screen, 'preparing', 'le nouveau commit demande un quiz à jour');
+  assert.equal(fresh.stale, true);
+  const plan = await engine.planRepo(U, 'm:1');
+  assert.equal(plan.items.find((i) => i.kind === 'root')!.status, 'pending');
 });
 
 test('isolation : autre utilisateur, repo non autorisé, chemins hors périmètre', async () => {
@@ -310,7 +341,7 @@ test('GitHub : uniquement des lectures GET, jeton jamais renvoyé, arbre tronqu�
     if (u.pathname === '/user') return j({ login: 'me' });
     if (u.pathname === '/user/repos') return j([{ id: 7, name: 'r', owner: { login: 'o' }, default_branch: 'main', full_name: 'o/r' }]);
     if (u.pathname.endsWith('/branches/main')) return j({ commit: { sha } });
-    if (u.pathname.includes('/git/trees/')) return j({ truncated: true, tree: [{ path: 'src', type: 'tree' }, { path: 'src/a.ts', type: 'blob' }] });
+    if (u.pathname.includes('/git/trees/')) return j({ truncated: true, tree: [{ path: 'src', type: 'tree', sha: 'b'.repeat(40) }, { path: 'src/a.ts', type: 'blob', sha: 'c'.repeat(40) }] });
     if (u.pathname.includes('/contents/')) return new Response('const a = 1\n', { status: 200 });
     return new Response('{}', { status: 404 });
   }) as typeof fetch;

@@ -1,6 +1,7 @@
 import type { RepoView } from '../../shared/types.js';
 
-export interface TreeEntry { path: string; type: 'dir' | 'file'; size?: number }
+// sha : identité du contenu du fichier à cette révision (blob GitHub, empreinte en mémoire).
+export interface TreeEntry { path: string; type: 'dir' | 'file'; size?: number; sha?: string }
 
 // Accès en lecture seule à un fournisseur de repos. Chaque méthode reçoit l'utilisateur
 // et doit refuser un repo qu'il n'a pas autorisé.

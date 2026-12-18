@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { RepoView } from '../../shared/types.js';
 import { AccessError, type RepoSource, type TreeEntry } from './types.js';
 
@@ -39,7 +40,7 @@ export class MemorySource implements RepoSource {
     }
     const entries: TreeEntry[] = [
       ...[...dirs].map((path) => ({ path, type: 'dir' as const })),
-      ...Object.entries(snap).map(([path, text]) => ({ path, type: 'file' as const, size: Buffer.byteLength(text) })),
+      ...Object.entries(snap).map(([path, text]) => ({ path, type: 'file' as const, size: Buffer.byteLength(text), sha: createHash('sha1').update(text).digest('hex') })),
     ];
     return { entries, partial: false };
   }

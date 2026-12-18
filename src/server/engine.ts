@@ -71,12 +71,52 @@ export class Engine {
     return { byPath, children, partial: t.partial };
   }
 
-  scoreStatus(userId: string, repoId: string, kind: NodeKind, path: string, head: string): ScoreStatus {
+  // Un quiz fait à une révision reste valable à HEAD tant que le nœud existe toujours et
+  // qu'aucun des fichiers qu'il cite n'a changé (même empreinte de contenu). Sinon il est
+  // périmé : son score passe en « Révision précédente » et le nœud doit être re-préparé.
+  private validity = new Map<string, boolean>();
+
+  async quizValidAt(userId: string, quiz: QuizRec, head: string): Promise<boolean> {
+    if (quiz.scope.commitSha === head) return true;
+    const key = `${quiz.id}@${head}`;
+    const hit = this.validity.get(key);
+    if (hit !== undefined) return hit;
+    let ok = false;
+    try {
+      const before = await this.entries(userId, quiz.scope.repoId, quiz.scope.commitSha);
+      const after = await this.entries(userId, quiz.scope.repoId, head);
+      const { kind, path } = quiz.scope;
+      const nodeOk = kind === 'root' || ((after.byPath.get(path)?.type === 'dir') === (kind === 'directory') && after.byPath.has(path));
+      ok = nodeOk && quiz.evidence.length > 0 && quiz.evidence.every((e) => {
+        const a = before.byPath.get(e.path)?.sha;
+        const b = after.byPath.get(e.path)?.sha;
+        return !!a && a === b;
+      });
+    } catch (err) {
+      if (err instanceof AccessError && !(await this.source.getRepo(userId, quiz.scope.repoId))) throw err;
+      ok = false; // ancienne révision illisible (historique réécrit) : on considère le quiz périmé
+    }
+    this.validity.set(key, ok);
+    return ok;
+  }
+
+  // Quiz encore valables à HEAD parmi ceux de ce repo que l'utilisateur peut jouer ou a joués.
+  private async validQuizIds(userId: string, repoId: string, head: string): Promise<Set<string>> {
+    const ids = new Set<string>();
+    for (const q of Object.values(this.db.quizzes)) {
+      if (q.scope.repoId !== repoId || (q.userId !== userId && q.userId !== '*')) continue;
+      if (await this.quizValidAt(userId, q, head)) ids.add(q.id);
+    }
+    return ids;
+  }
+
+  scoreStatus(userId: string, repoId: string, kind: NodeKind, path: string, head: string, valid: Set<string> = new Set()): ScoreStatus {
     let current: { seq: number; score: number } | null = null;
     let previous: { seq: number; score: number } | null = null;
     for (const s of this.db.scores) {
       if (s.userId !== userId || s.repoId !== repoId || s.kind !== kind || s.path !== path) continue;
-      const slot = s.commitSha === head ? 'c' : 'p';
+      const quizId = this.db.attempts[s.attemptId]?.quizId;
+      const slot = s.commitSha === head || (quizId && valid.has(quizId)) ? 'c' : 'p';
       if (slot === 'c' && (!current || s.seq > current.seq)) current = { seq: s.seq, score: s.score };
       if (slot === 'p' && (!previous || s.seq > previous.seq)) previous = { seq: s.seq, score: s.score };
     }
@@ -85,9 +125,10 @@ export class Engine {
     return { status: 'unassessed' };
   }
 
-  private activeAttempt(userId: string, scope: Scope): AttemptRec | undefined {
+  private activeAttempt(userId: string, scope: Scope, valid: Set<string> = new Set()): AttemptRec | undefined {
     return Object.values(this.db.attempts).find(
-      (a) => a.userId === userId && a.kind === 'full' && a.phase !== 'result' && sameScope(a.scope, scope),
+      (a) => a.userId === userId && a.kind === 'full' && a.phase !== 'result' && sameNode(a.scope, scope)
+        && (a.scope.commitSha === scope.commitSha || valid.has(a.quizId)),
     );
   }
 
@@ -96,10 +137,11 @@ export class Engine {
     const { branch, commitSha } = await this.source.head(userId, repoId);
     const { byPath, children, partial } = await this.entries(userId, repoId, commitSha);
     const open = new Set(expanded.filter((p) => byPath.get(p)?.type === 'dir'));
+    const valid = await this.validQuizIds(userId, repoId, commitSha);
     const row = (kind: NodeKind, path: string, name: string, depth: number, hasChildren: boolean): TreeRow => ({
       kind, path, name, depth, hasChildren,
-      score: this.scoreStatus(userId, repoId, kind, path, commitSha),
-      resumable: !!this.activeAttempt(userId, { repoId, commitSha, kind, path }),
+      score: this.scoreStatus(userId, repoId, kind, path, commitSha, valid),
+      resumable: !!this.activeAttempt(userId, { repoId, commitSha, kind, path }, valid),
     });
     const rows: TreeRow[] = [row('root', '', 'Racine du repo', 0, false)];
     const walk = (dir: string, depth: number) => {
@@ -138,22 +180,35 @@ export class Engine {
     return best;
   }
 
+  // Quiz jouable pour ce nœud à HEAD : celui de la révision courante, sinon le plus récent
+  // d'une révision antérieure qui reste valable (fichiers cités inchangés).
+  async resolveQuiz(userId: string, scope: Scope): Promise<{ quiz?: QuizRec; stale: boolean }> {
+    const exact = this.findQuiz(userId, scope);
+    if (exact) return { quiz: exact, stale: false };
+    const older = Object.values(this.db.quizzes)
+      .filter((q) => (q.userId === userId || q.userId === '*') && sameNode(q.scope, scope))
+      .sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : b.quizVersion - a.quizVersion));
+    for (const q of older) if (await this.quizValidAt(userId, q, scope.commitSha)) return { quiz: q, stale: false };
+    return { stale: older.length > 0 };
+  }
+
   async start(userId: string, repoId: string, kind: NodeKind, path: string): Promise<StartView> {
     const { scope, repo } = await this.resolveScope(userId, repoId, kind, path);
-    const active = this.activeAttempt(userId, scope);
+    const valid = await this.validQuizIds(userId, scope.repoId, scope.commitSha);
+    const active = this.activeAttempt(userId, scope, valid);
     if (active) return this.attemptView(active);
-    const quiz = this.findQuiz(userId, scope);
-    if (quiz) return this.attemptView(this.createAttempt(userId, quiz, 'full'));
+    const { quiz, stale } = await this.resolveQuiz(userId, scope);
+    if (quiz) return this.attemptView(this.createAttempt(userId, quiz, 'full', undefined, scope.commitSha));
     let prep = Object.values(this.db.preps).find((p) => p.userId === userId && sameScope(p.scope, scope) && p.status !== 'ready');
     if (!prep) {
       prep = { id: uid('prep'), userId, scope, status: 'pending', createdAt: now() };
       this.db.preps[prep.id] = prep;
       this.store.save();
     }
-    return this.prepView(prep, repo);
+    return this.prepView(prep, repo, stale);
   }
 
-  private prepView(prep: PrepRec, repo: RepoView): StartView {
+  private prepView(prep: PrepRec, repo: RepoView, stale = false): StartView {
     const where = prep.scope.kind === 'root' ? 'la racine' : prep.scope.path;
     return {
       screen: 'preparing',
@@ -161,6 +216,7 @@ export class Engine {
       scope: { kind: prep.scope.kind, path: prep.scope.path },
       status: prep.status === 'not_ready' ? 'not_ready' : 'pending',
       reason: prep.reason,
+      ...(stale ? { stale: true } : {}),
       ask: `Prépare le quiz de ${where} dans ${repo.owner}/${repo.name} (demande ${prep.id}).`,
     };
   }
@@ -176,10 +232,13 @@ export class Engine {
       if (!quiz) throw new NotFoundError('Quiz introuvable.');
       return this.attemptView(this.createAttempt(userId, quiz, 'full'));
     }
-    return this.prepView(prep, repo);
+    const stale = Object.values(this.db.quizzes).some((q) => (q.userId === userId || q.userId === '*') && sameNode(q.scope, prep.scope));
+    return this.prepView(prep, repo, stale);
   }
 
-  private createAttempt(userId: string, quiz: QuizRec, kind: 'full' | 'targeted', ids?: string[]): AttemptRec {
+  // atCommit : révision à laquelle le score sera rangé (HEAD quand le quiz vient d'une révision
+  // antérieure toujours valable) ; les preuves restent épinglées à la révision du quiz.
+  private createAttempt(userId: string, quiz: QuizRec, kind: 'full' | 'targeted', ids?: string[], atCommit?: string): AttemptRec {
     const questionIds = ids ?? quiz.questions.map((q) => q.id);
     const presented: Record<string, string[]> = {};
     for (const q of quiz.questions) {
@@ -188,7 +247,7 @@ export class Engine {
     }
     const repeated = Object.values(this.db.attempts).some((a) => a.userId === userId && a.quizId === quiz.id && a.phase === 'result');
     const a: AttemptRec = {
-      id: uid('att'), userId, quizId: quiz.id, quizVersion: quiz.quizVersion, scope: quiz.scope, kind,
+      id: uid('att'), userId, quizId: quiz.id, quizVersion: quiz.quizVersion, scope: { ...quiz.scope, commitSha: atCommit ?? quiz.scope.commitSha }, kind,
       questionIds, presented, index: 0, phase: 'question', answers: {}, repeated, createdAt: now(),
     };
     this.db.attempts[a.id] = a;
@@ -292,7 +351,7 @@ export class Engine {
     if (a.phase !== 'result' || a.kind !== 'full') throw new InputError('Révision ciblée indisponible.');
     const ids = a.questionIds.filter((id) => (a.answers[id]?.points ?? 0) < 1);
     if (!ids.length) throw new InputError('Aucune question à revoir.');
-    return this.attemptView(this.createAttempt(userId, this.db.quizzes[a.quizId], 'targeted', ids));
+    return this.attemptView(this.createAttempt(userId, this.db.quizzes[a.quizId], 'targeted', ids, a.scope.commitSha));
   }
 
   // ---------------- Voie modèle : contexte, import, correction ----------------
@@ -320,16 +379,17 @@ export class Engine {
       ...folders.map((d) => ({ kind: 'directory' as const, path: d.path })),
       ...picked.map((f) => ({ kind: 'file' as const, path: f.path })),
     ];
-    const items = nodes.map(({ kind, path }) => {
+    const items = [];
+    for (const { kind, path } of nodes) {
       const scope: Scope = { repoId, commitSha, kind, path };
-      if (this.findQuiz(userId, scope)) return { kind, path, status: 'ready' as const };
+      if ((await this.resolveQuiz(userId, scope)).quiz) { items.push({ kind, path, status: 'ready' as const }); continue; }
       let prep = Object.values(this.db.preps).find((p) => p.userId === userId && sameScope(p.scope, scope) && p.status !== 'ready');
       if (!prep) {
         prep = { id: uid('prep'), userId, scope, status: 'pending', createdAt: now() };
         this.db.preps[prep.id] = prep;
       }
-      return { kind, path, status: prep.status, requestId: prep.id, reason: prep.reason };
-    });
+      items.push({ kind, path, status: prep.status, requestId: prep.id, reason: prep.reason });
+    }
     this.store.save();
     return { repo: `${repo.owner}/${repo.name}`, commitSha, partialTree: partial, items };
   }
@@ -337,7 +397,15 @@ export class Engine {
   async repoStatus(userId: string, repoId: string) {
     const repo = await this.repo(userId, repoId);
     const { commitSha } = await this.source.head(userId, repoId);
-    const ready = Object.values(this.db.quizzes).filter((q) => (q.userId === userId || q.userId === '*') && q.scope.repoId === repoId && q.scope.commitSha === commitSha);
+    const valid = await this.validQuizIds(userId, repoId, commitSha);
+    const byNode = new Map<string, QuizRec>();
+    for (const q of Object.values(this.db.quizzes)) {
+      if (!valid.has(q.id)) continue;
+      const k = `${q.scope.kind}:${q.scope.path}`;
+      const cur = byNode.get(k);
+      if (!cur || (cur.scope.commitSha !== commitSha && (q.scope.commitSha === commitSha || q.createdAt > cur.createdAt))) byNode.set(k, q);
+    }
+    const ready = [...byNode.values()];
     const preps = Object.values(this.db.preps).filter((p) => p.userId === userId && p.scope.repoId === repoId && p.scope.commitSha === commitSha && p.status !== 'ready');
     return {
       repo: `${repo.owner}/${repo.name}`, commitSha,
@@ -637,6 +705,10 @@ export class Engine {
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'build', 'out', 'vendor', 'coverage', '__pycache__', 'target', 'venv']);
 const CODE_EXT = /\.(ts|tsx|js|jsx|mjs|cjs|py|go|rs|java|kt|rb|php|cs|swift|c|cc|cpp|h|hpp|scala|sql|sh|vue|svelte|ya?ml|toml|tf)$/i;
 const LOCK_FILES = /(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|Cargo\.lock|poetry\.lock|go\.sum)$/i;
+
+function sameNode(a: Scope, b: Scope) {
+  return a.repoId === b.repoId && a.kind === b.kind && a.path === b.path;
+}
 
 function sameScope(a: Scope, b: Scope) {
   return a.repoId === b.repoId && a.commitSha === b.commitSha && a.kind === b.kind && a.path === b.path;

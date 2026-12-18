@@ -65,7 +65,7 @@ Générer un quiz racine prend environ 6 minutes (mesuré dans claude.ai). Mieux
 2. Claude prépare ensuite chaque quiz l'un après l'autre (`get_quiz_context` puis `submit_quiz`), sans attendre l'utilisateur. Tu peux faire autre chose pendant ce temps.
 3. Ensuite, chaque clic `Quiz` sur ces nœuds s'ouvre tout de suite, sur le site comme dans la carte. Un nœud hors du lot reste possible à la demande, comme avant.
 
-Relancer ne crée pas de doublons, et `repo_quiz_status` montre ce qui est prêt, en attente ou impossible. Les quiz valent pour un commit : après un nouveau push, il faut relancer pour la nouvelle révision. Coût : environ 10 à 15 quiz par repo, soit une longue tâche pour Claude, comptée dans l'usage de ton offre. Les quiz prêts se rejouent ensuite sans coût.
+Relancer ne crée pas de doublons, et `repo_quiz_status` montre ce qui est prêt, en attente ou impossible. Après un nouveau push, un quiz reste valable tant que les fichiers qu'il cite n'ont pas changé (voir « Quiz et nouveaux commits »). Relancer la demande ne re-prépare que les quiz devenus périmés. Coût : environ 10 à 15 quiz par repo, soit une longue tâche pour Claude, comptée dans l'usage de ton offre. Les quiz prêts se rejouent ensuite sans coût.
 
 Les outils et ce qu'ils font :
 
@@ -96,7 +96,7 @@ Ce que vérifie `npm test` :
 - reprise d'une tentative et réessai ;
 - un résultat plus bas remplace le précédent, et 0 % reste distinct de « Non évalué » ;
 - la révision ciblée n'écrit pas dans l'arbre ;
-- déplacement de HEAD ;
+- déplacement de HEAD : un quiz dont les fichiers cités n'ont pas changé reste jouable et son score reste courant ; sinon le score passe en « Révision précédente » et le nœud demande un quiz à jour ;
 - isolation par utilisateur et par repo, chemins hors périmètre ;
 - secrets et instruction trompeuse ;
 - validation des quiz importés ;
@@ -127,7 +127,7 @@ Les deux scripts e2e démarrent un serveur jetable sur un autre port. Playwright
 
 | Poste | Ordre de grandeur |
 | --- | --- |
-| Génération par Claude (dans la session de l'utilisateur) | Entrée : contexte ≤ 60 000 caractères, soit environ 15 à 20 k jetons au plus, le plus souvent 3 à 8 k pour un fichier. Sortie : JSON du quiz, environ 8 k caractères (≈ 2,5 k jetons) pour un fichier de 5 questions et environ 22 k caractères (≈ 6 à 7 k jetons) pour une racine de 12 questions. Ces chiffres sont mesurés sur la fixture et sur le quiz réel décrit plus bas. Une génération est faite une fois par nœud et par commit, puis rejouée sans coût. |
+| Génération par Claude (dans la session de l'utilisateur) | Entrée : contexte ≤ 60 000 caractères, soit environ 15 à 20 k jetons au plus, le plus souvent 3 à 8 k pour un fichier. Sortie : JSON du quiz, environ 8 k caractères (≈ 2,5 k jetons) pour un fichier de 5 questions et environ 22 k caractères (≈ 6 à 7 k jetons) pour une racine de 12 questions. Ces chiffres sont mesurés sur la fixture et sur le quiz réel décrit plus bas. Une génération est faite une fois par nœud, puis rejouée sans coût tant que les fichiers qu'elle cite ne changent pas. |
 | Correction d'une réponse libre | Environ 1 à 2 k jetons en entrée (question, critères, preuves, réponse) et 100 à 200 en sortie. |
 | Où ces jetons sont comptés | Dans l'usage de l'offre Claude de l'utilisateur, avec ses limites (voir la page d'aide « usage and length limits »). Le produit n'appelle aucune API payante. |
 | GitHub | Ouvrir un arbre coûte 2 requêtes (branche et arbre récursif, mis en cache par commit), plus une requête par fichier lu. La limite authentifiée est de 5 000 requêtes par heure : gratuit et largement suffisant. |
@@ -148,6 +148,17 @@ Les deux scripts e2e démarrent un serveur jetable sur un autre port. Playwright
 Ce que ces essais ont permis de corriger :
 - **Faux positif du filtre de secrets.** Le motif refusait tout fichier nommé `secrets.<ext>`, donc aussi `secrets.ts`. Il est maintenant limité aux extensions de configuration. Le quiz réel contient une question sur ce faux positif, telle qu'il existait au commit `be54958`.
 - **Proxy de l'environnement de construction.** Le `fetch` de Node demande `NODE_USE_ENV_PROXY=1` derrière un proxy.
+
+## Quiz et nouveaux commits (décision du 18/12/2026)
+
+La spec range un score par commit : après un push, l'ancien score devenait « Révision précédente » et chaque nœud redemandait un quiz. Sur un repo actif, tout était donc à régénérer après chaque push. Il a été décidé de s'écarter de cette règle :
+
+- un quiz fait à une révision antérieure reste valable à HEAD si le nœud existe toujours et si **chaque fichier cité par ses preuves** a le même contenu (même empreinte de blob GitHub) ;
+- dans ce cas, le score reste affiché sans « Révision précédente ». `Quiz` rejoue le même quiz, et une nouvelle tentative est rangée au commit courant. Les preuves et leurs liens restent épinglés à la révision du quiz, dont les lignes sont identiques ;
+- dès qu'un fichier cité change, que le nœud disparaît ou que l'ancienne révision n'est plus lisible, le quiz est périmé. L'ancien score reste visible avec « Révision précédente », et `Quiz` affiche « Quiz à mettre à jour », avec une demande de préparation pour ce nœud seulement ;
+- une tentative commencée avant le push se termine sur sa révision. Elle se reprend normalement si son quiz est encore valable.
+
+Limite : un fichier ajouté dans un dossier ne périme pas le quiz du dossier, puisque seuls les fichiers cités comptent. Pour couvrir le nouveau code, relancer « rends ce repo quizzable » ou préparer le quiz du fichier.
 
 ## Limites connues de la V1
 
