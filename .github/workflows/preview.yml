@@ -1,0 +1,61 @@
+# Aperçu temporaire : lance le serveur dans GitHub Actions et l'expose par un tunnel Cloudflare gratuit
+# (trycloudflare, sans compte). L'URL MCP s'affiche dans le résumé du job. Arrêt automatique.
+name: preview
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "fixture (repo de démo) ou github (ce repo, lecture seule)"
+        type: choice
+        options: [github, fixture]
+        default: github
+      hours:
+        description: "Durée en heures (5 au plus)"
+        default: "5"
+permissions:
+  contents: read
+concurrency: preview
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 320
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Démarrer le serveur
+        env:
+          APP_MODE: ${{ inputs.mode }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ALLOWED_REPOS: ${{ github.repository }}
+          APP_ACCESS_KEY: ${{ secrets.PREVIEW_KEY }}
+        run: |
+          if [ -z "$APP_ACCESS_KEY" ]; then echo "Ajoute le secret PREVIEW_KEY (Settings → Secrets and variables → Actions)."; exit 1; fi
+          PORT=8787 nohup node dist/server/index.js > server.log 2>&1 &
+          for i in $(seq 1 40); do curl -sf localhost:8787/healthz && break; sleep 0.5; done
+      - name: Ouvrir le tunnel
+        run: |
+          curl -sL -o cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+          chmod +x cloudflared
+          nohup ./cloudflared tunnel --no-autoupdate --url http://localhost:8787 > tunnel.log 2>&1 &
+          for i in $(seq 1 60); do URL=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' tunnel.log | head -1); [ -n "$URL" ] && break; sleep 1; done
+          test -n "$URL"
+          {
+            echo "### Aperçu ouvert pour ${{ inputs.hours }} h"
+            echo ""
+            echo "- Connecteur Claude (URL du serveur MCP) : \`$URL/mcp?key=<PREVIEW_KEY>\`"
+            echo "- Site web : \`$URL/?key=<PREVIEW_KEY>\`"
+            echo ""
+            echo "Les données (quiz, scores) sont perdues à l'arrêt du job."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Garder ouvert
+        run: |
+          H=${{ inputs.hours }}; [ "$H" -gt 5 ] 2>/dev/null && H=5
+          sleep $(( H * 3600 ))
+      - name: Journaux
+        if: always()
+        run: tail -n 50 server.log || true
