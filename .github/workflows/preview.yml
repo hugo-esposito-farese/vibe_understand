@@ -44,6 +44,10 @@ jobs:
           nohup ./cloudflared tunnel --no-autoupdate --url http://localhost:8787 > tunnel.log 2>&1 &
           for i in $(seq 1 60); do URL=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' tunnel.log | head -1); [ -n "$URL" ] && break; sleep 1; done
           test -n "$URL"
+          # Le résumé n'apparaît qu'à la fin du job : l'adresse est aussi publiée tout de suite (notice + journal).
+          # Sans PREVIEW_KEY, elle ne donne accès à rien.
+          echo "::notice title=Adresse du tunnel::$URL/mcp?key=<PREVIEW_KEY>"
+          echo "Adresse du tunnel : $URL"
           {
             echo "### Aperçu ouvert pour ${{ inputs.hours }} h"
             echo ""
