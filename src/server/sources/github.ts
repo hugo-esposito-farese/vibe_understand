@@ -73,11 +73,11 @@ export class GitHubSource implements RepoSource {
     const hit = this.trees.get(key);
     if (hit) return hit;
     const t = (await (await this.get(`/repos/${r.owner}/${r.name}/git/trees/${sha}?recursive=1`)).json()) as {
-      tree: { path: string; type: string }[];
+      tree: { path: string; type: string; size?: number }[];
       truncated: boolean;
     };
     const out = {
-      entries: t.tree.filter((e) => e.type === 'tree' || e.type === 'blob').map((e) => ({ path: e.path, type: e.type === 'tree' ? ('dir' as const) : ('file' as const) })),
+      entries: t.tree.filter((e) => e.type === 'tree' || e.type === 'blob').map((e) => ({ path: e.path, type: e.type === 'tree' ? ('dir' as const) : ('file' as const), size: e.size })),
       partial: t.truncated,
     };
     this.trees.set(key, out);

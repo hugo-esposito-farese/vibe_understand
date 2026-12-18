@@ -1,6 +1,6 @@
 import type { RepoView } from '../../shared/types.js';
 
-export interface TreeEntry { path: string; type: 'dir' | 'file' }
+export interface TreeEntry { path: string; type: 'dir' | 'file'; size?: number }
 
 // Accès en lecture seule à un fournisseur de repos. Chaque méthode reçoit l'utilisateur
 // et doit refuser un repo qu'il n'a pas autorisé.

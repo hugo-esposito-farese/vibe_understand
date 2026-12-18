@@ -81,6 +81,67 @@ export function createMcpServer({ engine, userId, html }: Deps): McpServer {
 
   // ---- Voie modèle : aucun de ces outils n'ouvre de carte. ----
 
+  const resolveRepo = async (uid: string, name: string) => {
+    const r = (await engine.repos(uid)).find((x) => `${x.owner}/${x.name}`.toLowerCase() === name.trim().toLowerCase());
+    if (!r) throw new Error(`Repo « ${name} » non autorisé ou introuvable.`);
+    return r;
+  };
+
+  server.registerTool(
+    'make_repo_quizzable',
+    {
+      title: 'Rendre un repo quizzable',
+      description:
+        'Prépare d’un coup les quiz d’un repo autorisé à sa révision courante : la racine, les principaux dossiers et les fichiers qui comptent. Renvoie une liste de demandes. Ensuite, pour CHAQUE demande en attente, dans l’ordre : get_quiz_context, puis submit_quiz (ou mark_quiz_not_ready), sans t’arrêter entre deux quiz ni attendre l’utilisateur. Si tu es interrompu, appelle repo_quiz_status pour reprendre où tu en étais. Relancer cet outil ne crée pas de doublons.',
+      inputSchema: z.object({
+        repo: z.string().max(200).describe('propriétaire/nom'),
+        maxFolders: z.number().int().min(0).max(20).optional().describe('dossiers à couvrir, 6 par défaut'),
+        maxFiles: z.number().int().min(0).max(30).optional().describe('fichiers à couvrir, 8 par défaut'),
+      }),
+    },
+    async ({ repo, maxFolders, maxFiles }) => {
+      try {
+        const uid = await userId();
+        const r = await resolveRepo(uid, repo);
+        const plan = await engine.planRepo(uid, r.repoId, { maxFolders, maxFiles });
+        const todo = plan.items.filter((i) => i.status === 'pending').length;
+        return { content: [json({ ...plan, next: todo ? `${todo} quiz à préparer : traite chaque requestId en attente dans l’ordre (get_quiz_context puis submit_quiz).` : 'Tout est déjà prêt à cette révision.' })] };
+      } catch (e) {
+        return { isError: true, content: [text(e instanceof Error ? e.message : 'Erreur')] };
+      }
+    },
+  );
+
+  server.registerTool(
+    'repo_quiz_status',
+    {
+      title: 'État des quiz d’un repo',
+      description: 'Indique, à la révision courante, les quiz prêts, ceux encore à préparer (avec leur requestId) et ceux impossibles faute de matière.',
+      inputSchema: z.object({ repo: z.string().max(200).describe('propriétaire/nom') }),
+      annotations: { readOnlyHint: true },
+    },
+    async ({ repo }) => {
+      try {
+        const uid = await userId();
+        return { content: [json(await engine.repoStatus(uid, (await resolveRepo(uid, repo)).repoId))] };
+      } catch (e) {
+        return { isError: true, content: [text(e instanceof Error ? e.message : 'Erreur')] };
+      }
+    },
+  );
+
+  server.registerPrompt(
+    'rendre-quizzable',
+    {
+      title: 'Rendre un repo quizzable',
+      description: 'Prépare tous les quiz d’un repo en une fois.',
+      argsSchema: z.object({ repo: z.string().describe('propriétaire/nom') }),
+    },
+    ({ repo }) => ({
+      messages: [{ role: 'user', content: { type: 'text', text: `Rends le repo ${repo} quizzable : appelle make_repo_quizzable, puis prépare chaque quiz en attente jusqu’au dernier.` } }],
+    }),
+  );
+
   server.registerTool(
     'list_pending',
     {

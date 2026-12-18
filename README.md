@@ -58,13 +58,22 @@ Le serveur ne fait que des `GET` sur l'API GitHub. Il ne clone rien, n'exécute 
 4. Cliquer sur `Quiz` sur un nœud sans quiz : la carte affiche « Quiz pas prêt » et un bouton **Demander à Claude de le préparer**. Ce bouton envoie un message visible dans la conversation (`ui/message`, que l'hôte peut demander de confirmer). Claude enchaîne ensuite les outils `get_quiz_context`, puis éventuellement `read_repo_file`, puis `submit_quiz`. La carte, qui interroge l'état de la demande, affiche la question 1 dès que le quiz est publié.
 5. Une réponse libre passe en « Correction en attente ». Le bouton **Demander la correction à Claude** envoie un message, puis Claude appelle `get_pending_gradings` et `submit_grading` (uniquement des IDs de critères). Le serveur calcule la note.
 
+### Rendre un repo quizzable (recommandé)
+
+Générer un quiz racine prend environ 6 minutes (mesuré dans claude.ai). Mieux vaut tout préparer d'avance : dis à Claude « Rends hugo-esposito-farese/vibe_understand quizzable » (ou utilise le prompt `rendre-quizzable`).
+1. Claude appelle `make_repo_quizzable`, qui choisit la racine, les principaux dossiers (6 par défaut) et les fichiers de code les plus importants (8 par défaut). Il ignore les dossiers cachés ou générés, les fichiers verrouillés et les fichiers sensibles, et crée une demande par nœud.
+2. Claude prépare ensuite chaque quiz l'un après l'autre (`get_quiz_context` puis `submit_quiz`), sans attendre l'utilisateur. Tu peux faire autre chose pendant ce temps.
+3. Ensuite, chaque clic `Quiz` sur ces nœuds s'ouvre tout de suite, sur le site comme dans la carte. Un nœud hors du lot reste possible à la demande, comme avant.
+
+Relancer ne crée pas de doublons, et `repo_quiz_status` montre ce qui est prêt, en attente ou impossible. Les quiz valent pour un commit : après un nouveau push, il faut relancer pour la nouvelle révision. Coût : environ 10 à 15 quiz par repo, soit une longue tâche pour Claude, comptée dans l'usage de ton offre. Les quiz prêts se rejouent ensuite sans coût.
+
 Les outils et ce qu'ils font :
 
 | Outil | Rôle |
 | --- | --- |
 | `open_repo_quiz` | Seul outil lié à la ressource `ui://vibe-understand/code.html`. Il renvoie aussi un repli texte de l'arbre. |
 | `vu_call` | Visible par la carte seulement. Expose les mêmes opérations que l'API web `/api/:op`. |
-| `list_pending`, `get_quiz_context`, `read_repo_file`, `submit_quiz`, `mark_quiz_not_ready`, `get_pending_gradings`, `submit_grading` | Voie modèle. Ces outils n'ouvrent pas de carte. |
+| `make_repo_quizzable`, `repo_quiz_status`, `list_pending`, `get_quiz_context`, `read_repo_file`, `submit_quiz`, `mark_quiz_not_ready`, `get_pending_gradings`, `submit_grading` | Voie modèle. Ces outils n'ouvrent pas de carte. |
 
 Sur le web seul, sans session Claude, les quiz déjà préparés se jouent entièrement. Un quiz absent affiche « Quiz pas prêt » avec la demande à copier, et une réponse libre affiche « Correction en attente ». Aucun score n'est inventé, et aucun appel payant n'est caché derrière un bouton.
 
@@ -72,7 +81,7 @@ Sur le web seul, sans session Claude, les quiz déjà préparés se jouent enti�
 
 | Commande | Ce qu'elle couvre |
 | --- | --- |
-| `npm test` | 15 tests de l'engine (critères d'acceptation §6, détail ci-dessous). |
+| `npm test` | 17 tests de l'engine (critères d'acceptation §6, détail ci-dessous). |
 | `npm run check` | Types du serveur et de l'interface. |
 | `npm run e2e:web` | Navigateur réel sur la fixture (détail ci-dessous). |
 | `npm run e2e:mcp` | Carte dans un hôte MCP Apps simulé et boucle « Claude » par les outils (détail ci-dessous). |

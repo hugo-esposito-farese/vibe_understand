@@ -331,3 +331,37 @@ test('GitHub : uniquement des lectures GET, jeton jamais renvoyé, arbre tronqu�
     globalThis.fetch = real;
   }
 });
+
+test('« rendre quizzable » : racine d’abord, dossiers puis fichiers, quiz déjà prêts reconnus, sans doublon', async () => {
+  const engine = await fixtureEngine();
+  const plan = await engine.planRepo(U, FIXTURE_REPO_ID, { maxFolders: 6, maxFiles: 4 });
+  assert.deepEqual(plan.items[0], { kind: 'root', path: '', status: 'ready' });
+  const folders = plan.items.filter((i) => i.kind === 'directory').map((i) => i.path);
+  assert.deepEqual(folders, ['apps', 'apps/api', 'apps/web']);
+  assert.equal(plan.items.find((i) => i.path === 'apps/api')!.status, 'ready');
+  assert.equal(plan.items.filter((i) => i.kind === 'file').length, 4);
+  assert.ok(plan.items.every((i) => !i.path.startsWith('.') && !/package-lock/.test(i.path)));
+  const again = await engine.planRepo(U, FIXTURE_REPO_ID, { maxFolders: 6, maxFiles: 4 });
+  assert.deepEqual(again.items.map((i) => (i as any).requestId), plan.items.map((i) => (i as any).requestId), 'idempotent');
+  const pending = plan.items.filter((i) => i.status === 'pending');
+  assert.equal(engine.pendingPreps(U).length, pending.length);
+  const status = await engine.repoStatus(U, FIXTURE_REPO_ID);
+  assert.equal(status.pending.length, pending.length);
+  assert.ok(status.ready.some((r) => r.kind === 'root' && r.questions === 12));
+  // Le clic Quiz sur un nœud planifié reprend la même demande
+  const p = pending.find((i) => i.kind === 'directory')!;
+  const v = (await engine.start(U, FIXTURE_REPO_ID, 'directory', p.path)) as any;
+  assert.equal(v.prepId, (p as any).requestId);
+});
+
+test('« rendre quizzable » : ignore les dossiers cachés, générés, sensibles ; repo non autorisé refusé', async () => {
+  const files = {
+    'src/a.ts': 'x\n'.repeat(50), 'src/b.ts': 'y\n', 'node_modules/z/index.js': 'z\n', 'node_modules/z/b.js': 'z\n',
+    '.github/workflows/ci.yml': 'on: push\n', '.github/workflows/b.yml': 'on: push\n', 'secrets.json': '{}', 'package-lock.json': '{}',
+  };
+  const src = new MemorySource([{ repo: { repoId: 'm:q', owner: 'o', name: 'q', defaultBranch: 'main' }, users: ['alice'], branch: 'main', head: 'c', snapshots: { c: files } }]);
+  const engine = new Engine(src, new Store());
+  const plan = await engine.planRepo('alice', 'm:q');
+  assert.deepEqual(plan.items.map((i) => `${i.kind}:${i.path}`), ['root:', 'directory:src', 'file:src/a.ts', 'file:src/b.ts']);
+  await assert.rejects(engine.planRepo('bob', 'm:q'), AccessError);
+});

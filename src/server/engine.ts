@@ -297,6 +297,56 @@ export class Engine {
 
   // ---------------- Voie modèle : contexte, import, correction ----------------
 
+  // « Rends ce repo quizzable » : choisit les nœuds qui méritent un quiz à la révision courante
+  // et crée (ou reprend) une demande pour chacun. Idempotent : rien n'est dupliqué si on relance.
+  async planRepo(userId: string, repoId: string, opts: { maxFolders?: number; maxFiles?: number } = {}) {
+    const repo = await this.repo(userId, repoId);
+    const { commitSha } = await this.source.head(userId, repoId);
+    const { byPath, partial } = await this.entries(userId, repoId, commitSha);
+    const maxFolders = Math.min(Math.max(opts.maxFolders ?? 6, 0), 20);
+    const maxFiles = Math.min(Math.max(opts.maxFiles ?? 8, 0), 30);
+    const skipped = (p: string) => p.split('/').some((s) => s.startsWith('.') || SKIP_DIRS.has(s)) || isSecretPath(p);
+    const files = [...byPath.values()].filter((e) => e.type === 'file' && !skipped(e.path));
+    const codeFiles = files.filter((e) => CODE_EXT.test(e.path) && !LOCK_FILES.test(e.path) && (e.size ?? 0) <= 200_000);
+    const folders = [...byPath.values()]
+      .filter((e) => e.type === 'dir' && !skipped(e.path) && e.path.split('/').length <= 2)
+      .map((e) => ({ path: e.path, weight: codeFiles.filter((f) => f.path.startsWith(e.path + '/')).length }))
+      .filter((d) => d.weight >= 2)
+      .sort((a, b) => a.path.split('/').length - b.path.split('/').length || b.weight - a.weight || (a.path < b.path ? -1 : 1))
+      .slice(0, maxFolders);
+    const picked = [...codeFiles].sort((a, b) => (b.size ?? 0) - (a.size ?? 0)).slice(0, maxFiles).sort((a, b) => (a.path < b.path ? -1 : 1));
+    const nodes: { kind: NodeKind; path: string }[] = [
+      { kind: 'root', path: '' },
+      ...folders.map((d) => ({ kind: 'directory' as const, path: d.path })),
+      ...picked.map((f) => ({ kind: 'file' as const, path: f.path })),
+    ];
+    const items = nodes.map(({ kind, path }) => {
+      const scope: Scope = { repoId, commitSha, kind, path };
+      if (this.findQuiz(userId, scope)) return { kind, path, status: 'ready' as const };
+      let prep = Object.values(this.db.preps).find((p) => p.userId === userId && sameScope(p.scope, scope) && p.status !== 'ready');
+      if (!prep) {
+        prep = { id: uid('prep'), userId, scope, status: 'pending', createdAt: now() };
+        this.db.preps[prep.id] = prep;
+      }
+      return { kind, path, status: prep.status, requestId: prep.id, reason: prep.reason };
+    });
+    this.store.save();
+    return { repo: `${repo.owner}/${repo.name}`, commitSha, partialTree: partial, items };
+  }
+
+  async repoStatus(userId: string, repoId: string) {
+    const repo = await this.repo(userId, repoId);
+    const { commitSha } = await this.source.head(userId, repoId);
+    const ready = Object.values(this.db.quizzes).filter((q) => (q.userId === userId || q.userId === '*') && q.scope.repoId === repoId && q.scope.commitSha === commitSha);
+    const preps = Object.values(this.db.preps).filter((p) => p.userId === userId && p.scope.repoId === repoId && p.scope.commitSha === commitSha && p.status !== 'ready');
+    return {
+      repo: `${repo.owner}/${repo.name}`, commitSha,
+      ready: ready.map((q) => ({ kind: q.scope.kind, path: q.scope.path, questions: q.questions.length })),
+      pending: preps.filter((p) => p.status === 'pending').map((p) => ({ kind: p.scope.kind, path: p.scope.path, requestId: p.id })),
+      notReady: preps.filter((p) => p.status === 'not_ready').map((p) => ({ kind: p.scope.kind, path: p.scope.path, reason: p.reason })),
+    };
+  }
+
   pendingPreps(userId: string) {
     return Object.values(this.db.preps).filter((p) => p.userId === userId && p.status === 'pending');
   }
@@ -583,6 +633,10 @@ export class Engine {
 }
 
 // ---------------- Fonctions pures ----------------
+
+const SKIP_DIRS = new Set(['node_modules', 'dist', 'build', 'out', 'vendor', 'coverage', '__pycache__', 'target', 'venv']);
+const CODE_EXT = /\.(ts|tsx|js|jsx|mjs|cjs|py|go|rs|java|kt|rb|php|cs|swift|c|cc|cpp|h|hpp|scala|sql|sh|vue|svelte|ya?ml|toml|tf)$/i;
+const LOCK_FILES = /(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|Cargo\.lock|poetry\.lock|go\.sum)$/i;
 
 function sameScope(a: Scope, b: Scope) {
   return a.repoId === b.repoId && a.commitSha === b.commitSha && a.kind === b.kind && a.path === b.path;

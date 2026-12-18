@@ -18,7 +18,7 @@ await claude.connect(new StreamableHTTPClientTransport(new URL('/mcp', base)));
 const tools = (await claude.listTools()).tools;
 const vu = tools.find((t) => t.name === 'vu_call');
 assert(vu?._meta?.ui?.visibility?.[0] === 'app', 'vu_call réservé à la carte');
-for (const name of ['get_quiz_context', 'submit_quiz', 'submit_grading', 'get_pending_gradings', 'list_pending'])
+for (const name of ['get_quiz_context', 'submit_quiz', 'submit_grading', 'get_pending_gradings', 'list_pending', 'make_repo_quizzable', 'repo_quiz_status'])
   assert(!tools.find((t) => t.name === name)?._meta?.ui?.resourceUri, `${name} n'ouvre pas de carte`);
 const callJson = async (name, args) => {
   const r = await claude.callTool({ name, arguments: args });
@@ -139,6 +139,18 @@ await card.locator('.state .big').waitFor();
 await card.locator('[data-act="back"]').first().click();
 await card.locator('[data-row="file:apps/api/http.ts"]').waitFor();
 assert(!(await card.locator('[data-row="file:docs/adr/001-shared-validation.md"]').count()), 'docs reste fermé');
+
+// « Rends ce repo quizzable » : un plan d'un coup, sans doublon, que « Claude » traite ensuite
+const plan = (await callJson('make_repo_quizzable', { repo: 'demo/notes-demo', maxFolders: 3, maxFiles: 3 })).data;
+assert(plan.items[0].kind === 'root' && plan.items[0].status === 'ready', 'racine déjà prête');
+const todo = plan.items.filter((i) => i.status === 'pending');
+assert(todo.length > 0, 'des quiz à préparer');
+await callJson('mark_quiz_not_ready', { requestId: todo[0].requestId, reason: 'Pas assez de matière pour un quiz (test).' });
+const st = (await callJson('repo_quiz_status', { repo: 'demo/notes-demo' })).data;
+assert(st.notReady.some((n) => n.path === todo[0].path) && todo.slice(1).every((t) => st.pending.some((p) => p.requestId === t.requestId)) && !st.pending.some((p) => p.requestId === todo[0].requestId), 'état du lot à jour');
+const replan = (await callJson('make_repo_quizzable', { repo: 'demo/notes-demo', maxFolders: 3, maxFiles: 3 })).data;
+assert(replan.items.filter((i) => i.status === 'pending').length === todo.length - 1, 'relancer ne duplique rien');
+assert((await page.locator('iframe').count()) === 1, 'le lot n’ouvre pas de carte');
 
 const html = await card.locator('body').innerHTML();
 assert(!/goal|\bwhy\b|\bwhat\b|démo|aperçu|preview/i.test(html), 'aucun libellé interne ni chrome de démo');

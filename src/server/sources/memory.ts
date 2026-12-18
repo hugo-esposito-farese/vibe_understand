@@ -39,7 +39,7 @@ export class MemorySource implements RepoSource {
     }
     const entries: TreeEntry[] = [
       ...[...dirs].map((path) => ({ path, type: 'dir' as const })),
-      ...Object.keys(snap).map((path) => ({ path, type: 'file' as const })),
+      ...Object.entries(snap).map(([path, text]) => ({ path, type: 'file' as const, size: Buffer.byteLength(text) })),
     ];
     return { entries, partial: false };
   }
